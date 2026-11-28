@@ -24,8 +24,8 @@ jobs:
           #!/bin/bash
           set -e
 
-          # Pacman ve Multilib (32-bit oyun kutuphaneleri) ayari
-          sed -i '/\[multilib\]/,/Include/s/^#//' /etc/pacman.conf
+          # Multilib (32-bit oyun kutuphaneleri) deposunu kesin olarak aktif et
+          printf "\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n" >> /etc/pacman.conf
           pacman-key --init
           pacman-key --populate archlinux
           pacman -Syu --noconfirm archiso git sudo
