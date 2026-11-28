@@ -24,16 +24,17 @@ jobs:
           #!/bin/bash
           set -e
 
-          # Multilib (32-bit oyun kutuphaneleri) deposunu kesin olarak aktif et
+          # Konteynerin NoExtract kisitlamasini kaldir ve Multilib ekle
+          sed -i '/NoExtract/d' /etc/pacman.conf
           printf "\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n" >> /etc/pacman.conf
           pacman-key --init
           pacman-key --populate archlinux
           pacman -Syu --noconfirm archiso git sudo
 
-          # Resmi releng profilini kopyala
+          # Resmi releng profilini kopyala ve sadece multilib ekle
           cp -r /usr/share/archiso/configs/releng /work/profile
           cd /work/profile
-          cp /etc/pacman.conf pacman.conf
+          printf "\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n" >> pacman.conf
 
           # Isletim Sistemi Markalama (Source OS Gamer)
           sed -i 's/iso_name=.*/iso_name="source-os-gamer"/' profiledef.sh
