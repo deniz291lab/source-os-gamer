@@ -13,26 +13,40 @@ jobs:
       - name: 1. Depoyu Cek
         uses: actions/checkout@v4
 
-      - name: 2. Arch Konteyneri Icinde ISO Olustur
+      - name: 2. Disk Alanini Genislet
         run: |
-          mkdir -p ~/out
-          docker run --privileged --rm -v ~/out:/out archlinux:latest /bin/bash -e -c '
-            pacman-key --init
-            pacman-key --populate archlinux
-            pacman -Syu --noconfirm archiso git sudo
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          mkdir -p ~/out ~/work
 
-            cp -r /usr/share/archiso/configs/releng /tmp/source-os
-            cd /tmp/source-os
+      - name: 3. Arch Linux Konteyneri ile ISO Derle
+        run: |
+          cat << 'EOF' > ~/build_arch.sh
+          #!/bin/bash
+          set -e
 
-            sed -i "s/iso_name=.*/iso_name=\"source-os-gamer\"/" profiledef.sh
-            sed -i "s/iso_label=.*/iso_label=\"SOURCE_OS_GAMER\"/" profiledef.sh
-            sed -i "s/iso_application=.*/iso_application=\"Source OS Gamer (Arch)\"/" profiledef.sh
+          # Pacman ve Multilib (32-bit oyun kutuphaneleri) ayari
+          sed -i '/\[multilib\]/,/Include/s/^#//' /etc/pacman.conf
+          pacman-key --init
+          pacman-key --populate archlinux
+          pacman -Syu --noconfirm archiso git sudo
 
-            cat << "EOF" >> packages.x86_64
+          # Resmi releng profilini kopyala
+          cp -r /usr/share/archiso/configs/releng /work/profile
+          cd /work/profile
+          cp /etc/pacman.conf pacman.conf
+
+          # Isletim Sistemi Markalama (Source OS Gamer)
+          sed -i 's/iso_name=.*/iso_name="source-os-gamer"/' profiledef.sh
+          sed -i 's/iso_label=.*/iso_label="SOURCE_OS_GAMER"/' profiledef.sh
+          sed -i 's/iso_application=.*/iso_application="Source OS Gamer (Arch Edition)"/' profiledef.sh
+
+          # KDE Plasma (Liquid Glass), Ag ve Oyun Paketleri
+          cat << 'PKG' >> packages.x86_64
           plasma-desktop
           sddm
           konsole
           dolphin
+          kate
           firefox
           gamemode
           lib32-gamemode
@@ -40,36 +54,51 @@ jobs:
           lib32-mangohud
           kvantum
           networkmanager
+          pipewire
+          pipewire-pulse
+          wireplumber
           git
-          EOF
+          PKG
 
-            sed -i "/\[multilib\]/,/Include/"'\''s/^#//'\'' /etc/pacman.conf
-            cp /etc/pacman.conf pacman.conf
+          # Sistem Acilisinda Ag, Ses ve Masaustu Servislerini Aktif Et
+          mkdir -p airootfs/etc/systemd/system/multi-user.target.wants
+          ln -sf /usr/lib/systemd/system/NetworkManager.service airootfs/etc/systemd/system/multi-user.target.wants/NetworkManager.service
+          ln -sf /usr/lib/systemd/system/sddm.service airootfs/etc/systemd/system/display-manager.service
 
-            mkdir -p airootfs/etc/systemd/system/multi-user.target.wants
-            ln -sf /usr/lib/systemd/system/NetworkManager.service airootfs/etc/systemd/system/multi-user.target.wants/NetworkManager.service
-            ln -sf /usr/lib/systemd/system/sddm.service airootfs/etc/systemd/system/display-manager.service
-
-            mkdir -p airootfs/etc
-            cat << "EOF" > airootfs/etc/os-release
+          # Sistem Kimligi
+          mkdir -p airootfs/etc
+          cat << 'OSREL' > airootfs/etc/os-release
           NAME="Source OS Gamer"
           PRETTY_NAME="Source OS Gamer (Arch Edition)"
           ID=sourceos
           ID_LIKE=arch
           ANSI_COLOR="38;2;23;147;209"
+          OSREL
+
+          # macOS Tahoe / WhiteSur Liquid Glass Tema Dosyalari
+          mkdir -p airootfs/usr/share/themes airootfs/usr/share/icons airootfs/usr/share/plasma/desktoptheme
+          git clone --depth 1 https://github.com /tmp/ws-kde || true
+          if [ -d "/tmp/ws-kde/plasma/desktoptheme" ]; then
+            cp -r /tmp/ws-kde/plasma/desktoptheme/* airootfs/usr/share/plasma/desktoptheme/ || true
+          fi
+          git clone --depth 1 https://github.com /tmp/ws-icon || true
+          if [ -f "/tmp/ws-icon/install.sh" ]; then
+            bash /tmp/ws-icon/install.sh -d airootfs/usr/share/icons || true
+          fi
+          rm -rf /tmp/ws-*
+
+          # ISO Uretimi (Genis disk alaninda)
+          mkarchiso -v -w /work/tmp -o /out /work/profile
           EOF
 
-            mkdir -p airootfs/usr/share/themes airootfs/usr/share/icons airootfs/usr/share/plasma/desktoptheme
-            GH="https://github.com"
-            git clone --depth 1 "${GH}/WhiteSur-kde.git" /tmp/ws-kde
-            cp -r /tmp/ws-kde/plasma/desktoptheme/* airootfs/usr/share/plasma/desktoptheme/ || true
-            git clone --depth 1 "${GH}/WhiteSur-icon-theme.git" /tmp/ws-icon
-            /tmp/ws-icon/install.sh -d airootfs/usr/share/icons || true
+          chmod +x ~/build_arch.sh
+          docker run --privileged --rm \
+            -v ~/out:/out \
+            -v ~/work:/work \
+            -v ~/build_arch.sh:/build_arch.sh \
+            archlinux:latest /build_arch.sh
 
-            mkarchiso -v -w /tmp/work -o /out /tmp/source-os
-          '
-
-      - name: 3. GitHub Releases Bolumune Yukle
+      - name: 4. GitHub Releases Bolumune Yukle
         uses: softprops/action-gh-release@v2
         with:
           tag_name: arch-v1.0-build-${{ github.run_number }}
