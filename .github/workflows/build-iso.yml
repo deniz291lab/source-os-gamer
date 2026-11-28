@@ -13,10 +13,6 @@ jobs:
       - name: 1. Depoyu Cek
         uses: actions/checkout@v4
 
-      - name: 2. Arch Linux Ortamini Hazirla ve ISO Derle
-        uses: DeterminateSystems/nix-installer-action@main
-        if: false
-
       - name: 2. Arch Konteyneri Icinde ISO Olustur
         run: |
           mkdir -p ~/out
@@ -28,12 +24,10 @@ jobs:
             cp -r /usr/share/archiso/configs/releng /tmp/source-os
             cd /tmp/source-os
 
-            # Isletim Sistemi Ismi ve Markalama
             sed -i "s/iso_name=.*/iso_name=\"source-os-gamer\"/" profiledef.sh
             sed -i "s/iso_label=.*/iso_label=\"SOURCE_OS_GAMER\"/" profiledef.sh
             sed -i "s/iso_application=.*/iso_application=\"Source OS Gamer (Arch)\"/" profiledef.sh
 
-            # KDE Plasma (Liquid Glass Altyapisi) ve Oyun Paketlerini Ekle
             cat << "EOF" >> packages.x86_64
           plasma-desktop
           sddm
@@ -49,17 +43,13 @@ jobs:
           git
           EOF
 
-            # Multilib (32-bit oyun kutuphaneleri) Aktif Et
             sed -i "/\[multilib\]/,/Include/"'\''s/^#//'\'' /etc/pacman.conf
             cp /etc/pacman.conf pacman.conf
 
-            # Sistem Acilisinda SDDM ve Ag Servislerini Aktif Et
             mkdir -p airootfs/etc/systemd/system/multi-user.target.wants
             ln -sf /usr/lib/systemd/system/NetworkManager.service airootfs/etc/systemd/system/multi-user.target.wants/NetworkManager.service
-            ln -sf /usr/lib/systemd/system/display-manager.service airootfs/etc/systemd/system/display-manager.service
             ln -sf /usr/lib/systemd/system/sddm.service airootfs/etc/systemd/system/display-manager.service
 
-            # Isletim Sistemi Adi
             mkdir -p airootfs/etc
             cat << "EOF" > airootfs/etc/os-release
           NAME="Source OS Gamer"
@@ -69,14 +59,13 @@ jobs:
           ANSI_COLOR="38;2;23;147;209"
           EOF
 
-            # WhiteSur macOS Temasi ve Ikonlarini Sisteme Gom
             mkdir -p airootfs/usr/share/themes airootfs/usr/share/icons airootfs/usr/share/plasma/desktoptheme
-            git clone --depth 1 https://github.com /tmp/ws-kde
+            GH="https://github.com"
+            git clone --depth 1 "${GH}/WhiteSur-kde.git" /tmp/ws-kde
             cp -r /tmp/ws-kde/plasma/desktoptheme/* airootfs/usr/share/plasma/desktoptheme/ || true
-            git clone --depth 1 https://github.com /tmp/ws-icon
+            git clone --depth 1 "${GH}/WhiteSur-icon-theme.git" /tmp/ws-icon
             /tmp/ws-icon/install.sh -d airootfs/usr/share/icons || true
 
-            # ISO Dosyasini Uret
             mkarchiso -v -w /tmp/work -o /out /tmp/source-os
           '
 
